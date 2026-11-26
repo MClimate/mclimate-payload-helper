@@ -743,6 +743,81 @@ describe('FCT payload decoder', () => {
 		})
 	})
 
+	const fctKeepalive = {
+		sensorTemperature: 21.8,
+		relativeHumidity: 29.69,
+		targetTemperature: 22,
+		operationalMode: 1,
+		displayedFanSpeed: 0,
+		actualFanSpeed: 7,
+		valveStatus: 0,
+		deviceStatus: 1,
+	}
+
+	// A manual-change notification carries the NEW value, so it also sets the matching state key
+	// (applied after the keepalive, so it wins where the two differ).
+	test('fw 2.6 manual power change (doc example 0x2001) with keepalive', () => {
+		expect(uplinkPayloadParser('200101026A4C00DC0100070001', DeviceType.FanCoilThermostat)).toStrictEqual({
+			manualDeviceStatusUpdate: 1,
+			...fctKeepalive,
+			deviceStatus: 1,
+		})
+	})
+
+	test('fw 2.6 manual power off without keepalive also sets deviceStatus', () => {
+		expect(uplinkPayloadParser('2000', DeviceType.FanCoilThermostat)).toStrictEqual({
+			manualDeviceStatusUpdate: 0,
+			deviceStatus: 0,
+		})
+	})
+
+	test('fw 2.6 manual power off wins over the keepalive deviceStatus', () => {
+		expect(uplinkPayloadParser('200001026A4C00DC0100070001', DeviceType.FanCoilThermostat)).toStrictEqual({
+			manualDeviceStatusUpdate: 0,
+			...fctKeepalive,
+			deviceStatus: 0,
+		})
+	})
+
+	test('fw 2.6 manual operation mode change (doc example 0x2101) with keepalive', () => {
+		expect(uplinkPayloadParser('210201026A4C00DC0100070001', DeviceType.FanCoilThermostat)).toStrictEqual({
+			manualOperationalModeUpdate: 2,
+			...fctKeepalive,
+			operationalMode: 2,
+		})
+	})
+
+	test('fw 2.6 manual fan speed change (doc example 0x2202) sets fanSpeed and displayedFanSpeed', () => {
+		expect(uplinkPayloadParser('220201026A4C00DC0100070001', DeviceType.FanCoilThermostat)).toStrictEqual({
+			manualFanSpeedUpdate: 2,
+			...fctKeepalive,
+			fanSpeed: 2,
+			displayedFanSpeed: 2,
+		})
+	})
+
+	test('manual target temperature (0x30) sets targetTemperature', () => {
+		expect(uplinkPayloadParser('300102', DeviceType.FanCoilThermostat)).toStrictEqual({
+			manualTargetTemperatureUpdate: 25.8,
+			targetTemperature: 25.8,
+		})
+	})
+
+	test('fw 2.6 several manual changes in one uplink stay in sync and all update state', () => {
+		expect(uplinkPayloadParser('2001210222063000FA01026A4C00DC0100070001', DeviceType.FanCoilThermostat)).toStrictEqual({
+			manualDeviceStatusUpdate: 1,
+			manualOperationalModeUpdate: 2,
+			manualFanSpeedUpdate: 6,
+			manualTargetTemperatureUpdate: 25,
+			...fctKeepalive,
+			deviceStatus: 1,
+			operationalMode: 2,
+			fanSpeed: 6,
+			displayedFanSpeed: 6,
+			targetTemperature: 25,
+		})
+	})
+
 	test('display color mode response with appended keepalive', () => {
 		expect(uplinkPayloadParser('7F0101026A4C00DC0100070001', DeviceType.FanCoilThermostat)).toStrictEqual({
 			displayColorMode: 1,
@@ -1222,6 +1297,7 @@ describe('Melissa payload decoder', () => {
 		powerSource: 'battery',
 		lorawanClass: 'A',
 		lux: 1530,
+		luxStatus: 'ok',
 		pirTriggerCount: 291,
 		batteryVoltage: 3.408,
 	}
@@ -1235,6 +1311,7 @@ describe('Melissa payload decoder', () => {
 		powerSource: 'usb',
 		lorawanClass: 'C',
 		lux: 0,
+		luxStatus: 'ok',
 		pirTriggerCount: 0,
 		batteryVoltage: 5.28,
 	}
@@ -1257,6 +1334,27 @@ describe('Melissa payload decoder', () => {
 			occupied: false,
 			powerSource: 'battery',
 			lorawanClass: 'A',
+		})
+	})
+
+	test('light sensor disabled (0xFFFF) -> lux 0 + luxStatus disabled, not 65535', () => {
+		expect(uplinkPayloadParser('01027E4600FFFF0000E6', DeviceType.MelissaLorawan)).toMatchObject({
+			lux: 0,
+			luxStatus: 'disabled',
+		})
+	})
+	test('light sensor error (0xFFFB-0xFFFE) -> lux 0 + luxStatus sensor_error', () => {
+		for (const raw of ['FFFB', 'FFFE']) {
+			expect(uplinkPayloadParser(`01027E4600${raw}0000E6`, DeviceType.MelissaLorawan)).toMatchObject({
+				lux: 0,
+				luxStatus: 'sensor_error',
+			})
+		}
+	})
+	test('highest valid lux reading (0xFFFA) is kept', () => {
+		expect(uplinkPayloadParser('01027E4600FFFA0000E6', DeviceType.MelissaLorawan)).toMatchObject({
+			lux: 65530,
+			luxStatus: 'ok',
 		})
 	})
 

@@ -3,6 +3,16 @@ import { DeviceType } from '@/decoders/payloadParsers/types'
 import { decbin, byteArrayParser } from '@/helpers'
 import { CustomError } from '@/utils'
 
+// Manual-change notification -> the state key(s) it updates. Fan speed is reported on the display
+// scale (0 Auto / 2 Low / 4 Medium / 6 High), which is both the fan speed setting and the keepalive's
+// displayedFanSpeed.
+const FCT_MANUAL_TO_STATE: Array<[string, string[]]> = [
+	['manualTargetTemperatureUpdate', ['targetTemperature']],
+	['manualDeviceStatusUpdate', ['deviceStatus']],
+	['manualOperationalModeUpdate', ['operationalMode']],
+	['manualFanSpeedUpdate', ['fanSpeed', 'displayedFanSpeed']],
+]
+
 export const FanCoilThermostatPayloadParser = (hexData: string) => {
 	const deviceData: Record<string, unknown> = {}
 
@@ -60,6 +70,17 @@ export const FanCoilThermostatPayloadParser = (hexData: string) => {
 					if (!dataToPass) return
 
 					handleKeepAliveData(dataToPass)
+				}
+
+				// A manual (front-panel) change notification carries the device's NEW value, so it also
+				// updates the matching state key. Applied after the keepalive so the reported change wins.
+				// 0x30 all firmware; 0x20/0x21/0x22 fw >= 2.6. The manual*Update keys stay: consumers
+				// (lorawan-broker) use them to detect the manual change and create the manual boost.
+				for (const [manualKey, stateKeys] of FCT_MANUAL_TO_STATE) {
+					const value = deviceData[manualKey]
+					if (typeof value === 'number' && Number.isFinite(value)) {
+						for (const key of stateKeys) deviceData[key] = value
+					}
 				}
 			}
 			return deviceData

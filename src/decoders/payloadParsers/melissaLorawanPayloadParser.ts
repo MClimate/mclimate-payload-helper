@@ -5,6 +5,7 @@ import { CustomError } from '@/utils'
 
 type MelissaPowerSource = 'usb' | 'battery'
 type MelissaLorawanClass = 'A' | 'C'
+type MelissaLuxStatus = 'ok' | 'disabled' | 'sensor_error'
 
 interface MelissaKeepAliveData {
 	sensorTemperature?: number
@@ -14,6 +15,7 @@ interface MelissaKeepAliveData {
 	powerSource?: MelissaPowerSource
 	lorawanClass?: MelissaLorawanClass
 	lux?: number
+	luxStatus?: MelissaLuxStatus
 	pirTriggerCount?: number
 	batteryVoltage?: number
 }
@@ -46,8 +48,21 @@ export const melissaLorawanPayloadParser = (hexData: string) => {
 			keepaliveData.powerSource = onBatteries ? 'battery' : 'usb'
 			keepaliveData.lorawanClass = onBatteries ? 'A' : 'C'
 
-			// Bytes 5-6: light intensity, directly in lux
-			keepaliveData.lux = (bytes[5] << 8) | bytes[6]
+			// Bytes 5-6: light intensity, directly in lux. Same encoding as the PIR Mini light sensor:
+			// 0x0000-0xFFFA valid; 0xFFFF light sensor disabled; 0xFFFB-0xFFFE sensor error. For the
+			// last two lux is reported as 0 plus a luxStatus, never the raw sentinel (it showed up as
+			// "65535 lux" in the enterprise UI).
+			const rawLux = (bytes[5] << 8) | bytes[6]
+			if (rawLux <= 0xfffa) {
+				keepaliveData.lux = rawLux
+				keepaliveData.luxStatus = 'ok'
+			} else if (rawLux === 0xffff) {
+				keepaliveData.lux = 0
+				keepaliveData.luxStatus = 'disabled'
+			} else {
+				keepaliveData.lux = 0
+				keepaliveData.luxStatus = 'sensor_error'
+			}
 
 			// Bytes 7-8: PIR motion counter
 			keepaliveData.pirTriggerCount = (bytes[7] << 8) | bytes[8]

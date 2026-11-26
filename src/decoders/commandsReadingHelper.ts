@@ -660,10 +660,40 @@ export const commandsReadingHelper = (hexData: string, payloadLength: number, de
 					}
 				}
 				break
+			case '20':
+				{
+					try {
+						// FCT fw >= 2.6: manual (front-panel) power state change — 00 off / 01 on.
+						if (deviceType === DeviceType.FanCoilThermostat) {
+							command_len = 1
+							const data = { manualDeviceStatusUpdate: parseInt(commands[i + 1], 16) }
+							Object.assign(resultToPass, { ...resultToPass }, { ...data })
+						} else {
+							// Every other device keeps the pre-existing behaviour for 0x20: it is not a command
+							// here (e.g. an Open/Close keepalive header), so fall through exactly like `default`.
+							decodeKeepalive(commands, payloadLength, deviceType)
+							commands.splice(i, commands.length)
+						}
+					} catch (e) {
+						throw new CustomError({
+							message: `Failed to process command '20'`,
+							hexData,
+							command,
+							deviceType,
+							originalError: e as Error,
+						})
+					}
+				}
+				break
 			case '21':
 				{
 					try {
-						if (deviceType === DeviceType.Vicki) {
+						if (deviceType === DeviceType.FanCoilThermostat) {
+							// FCT fw >= 2.6: manual operation mode change — 00 Ventilation / 01 Heating / 02 Cooling.
+							command_len = 1
+							const data = { manualOperationalModeUpdate: parseInt(commands[i + 1], 16) }
+							Object.assign(resultToPass, { ...resultToPass }, { ...data })
+						} else if (deviceType === DeviceType.Vicki) {
 							command_len = 6
 							const data = {
 								batteryRangesBoundaries: {
@@ -710,7 +740,13 @@ export const commandsReadingHelper = (hexData: string, payloadLength: number, de
 			case '22':
 				{
 					try {
-						if (deviceType === DeviceType.DskDevice) {
+						if (deviceType === DeviceType.FanCoilThermostat) {
+							// FCT fw >= 2.6: manual fan speed change — 00 Auto / 02 Low / 04 Medium / 06 High
+							// (same scale as SetFanSpeed).
+							command_len = 1
+							const data = { manualFanSpeedUpdate: parseInt(commands[i + 1], 16) }
+							Object.assign(resultToPass, { ...resultToPass }, { ...data })
+						} else if (deviceType === DeviceType.DskDevice) {
 							command_len = 2
 							const data = { onTime: parseInt(`${commands[i + 1]}${commands[i + 2]}`, 16) }
 							Object.assign(resultToPass, { ...resultToPass }, { ...data })
