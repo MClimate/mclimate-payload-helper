@@ -24,6 +24,7 @@ import {
 	PirMiniCommands,
 	HTMiniCommands,
 	CO2MiniCommands,
+	IneproLorawanAddonCommands,
 } from '@/encoders'
 
 import { CustomError, toCamelCase } from '@/utils'
@@ -58,6 +59,7 @@ export class CommandBuilder {
 			pir_mini: PirMiniCommands,
 			ht_mini: HTMiniCommands,
 			co2_mini: CO2MiniCommands,
+			inepro_lorawan_addon: IneproLorawanAddonCommands,
 		}
 	}
 

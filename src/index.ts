@@ -24,6 +24,7 @@ export {
 	PirMiniCommands,
 	HTMiniCommands,
 	CO2MiniCommands,
+	IneproLorawanAddonCommands,
 } from '@/encoders'
 export {
 	DeviceCommandSchemas,

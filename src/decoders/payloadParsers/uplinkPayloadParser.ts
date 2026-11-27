@@ -24,6 +24,7 @@ import {
 	pirMiniPayloadParser,
 	htMiniPayloadParser,
 	co2MiniPayloadParser,
+	ineproLorawanAddonPayloadParser,
 } from '@/decoders/payloadParsers'
 
 export const uplinkPayloadParser = (hexData: string, deviceType: DeviceType) => {
@@ -76,6 +77,8 @@ export const uplinkPayloadParser = (hexData: string, deviceType: DeviceType) => 
 			return htMiniPayloadParser(hexData)
 		case DeviceType.CO2Mini:
 			return co2MiniPayloadParser(hexData)
+		case DeviceType.IneproLorawanAddon:
+			return ineproLorawanAddonPayloadParser(hexData)
 		default:
 			// Q: is this OK?
 			return vickiPayloadParser(hexData) // Default case if deviceType is not recognized

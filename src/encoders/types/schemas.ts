@@ -2521,6 +2521,78 @@ export namespace CO2MiniCommandTypes {
 	export type RestartDeviceParams = z.infer<typeof CO2MiniCommandSchemas.restartDevice>
 }
 
+/* --------------------------------------- INEPRO LORAWAN ADD-ON COMMANDS --------------------------------------- */
+// Inepro RS485 Gateway (Pro380-Mod / PRO1 meter add-on), payload specification v3. Commands may be combined in
+// one downlink (max 51 bytes); the device stops at the first unknown or cut command.
+const IneproLorawanAddonCommandSchemas = {
+	...GeneralCommandSchemas,
+	// 0 disables the periodic live (0x01) uplink; the energy (0x03) uplink keeps its own period
+	setKeepAlive: z.object({
+		time: z.number().int().min(0).max(255),
+		commandNumber: z.string().optional().default('02'),
+	}),
+	// Modbus function 0x10 write of one meter register, no response uplink. The firmware has no allow-list:
+	// this can also overwrite the meter's own Modbus address or baud rate and end the communication.
+	writeModbusRegister: z.object({
+		address: z.number().int().min(0).max(0xffff),
+		value: z.number().int().min(0).max(0xffff),
+		commandNumber: z.string().optional().default('05'),
+	}),
+	// answered by a 0x06 uplink; count 1 = configuration register, 2 = Float ABCD measurement / energy register
+	readModbusRegister: z.object({
+		address: z.number().int().min(0).max(0xffff),
+		count: z.union([z.literal(1), z.literal(2)]),
+		commandNumber: z.string().optional().default('06'),
+	}),
+	forceLiveUplink: z.object({
+		commandNumber: z.string().optional().default('08'),
+	}),
+	forceEnergyUplink: z.object({
+		commandNumber: z.string().optional().default('09'),
+	}),
+	setEnergyUplinkPeriod: z.object({
+		period: z.number().int().min(1).max(255),
+		commandNumber: z.string().optional().default('13'),
+	}),
+	getEnergyUplinkPeriod: z.object({
+		commandNumber: z.string().optional().default('14'),
+	}),
+	// 1 = T1, 2 = T2, 0x11 (17) / 0x12 (18) = T1 / T2 without saving; the firmware does not check the value
+	setActiveTariff: z.object({
+		tariff: z.union([z.literal(0x01), z.literal(0x02), z.literal(0x11), z.literal(0x12)]),
+		commandNumber: z.string().optional().default('15'),
+	}),
+	resetTripCounter: z.object({
+		commandNumber: z.string().optional().default('16'),
+	}),
+	// The meter's valid combination codes; the firmware does not check the value. 10 (C-10) is irreversible and
+	// is written only after the device receives the same command twice in a row.
+	setCombinationCode: z.object({
+		code: z.union([
+			z.literal(0x01),
+			z.literal(0x04),
+			z.literal(0x05),
+			z.literal(0x06),
+			z.literal(0x09),
+			z.literal(0x0a),
+			z.literal(0x0b),
+		]),
+		commandNumber: z.string().optional().default('17'),
+	}),
+	restartDevice: z.object({
+		commandNumber: z.string().optional().default('a5'),
+	}),
+}
+
+export namespace IneproLorawanAddonCommandTypes {
+	export type SetKeepAliveParams = z.infer<typeof IneproLorawanAddonCommandSchemas.setKeepAlive>
+	export type WriteModbusRegisterParams = z.infer<typeof IneproLorawanAddonCommandSchemas.writeModbusRegister>
+	export type ReadModbusRegisterParams = z.infer<typeof IneproLorawanAddonCommandSchemas.readModbusRegister>
+	export type SetEnergyUplinkPeriodParams = z.infer<typeof IneproLorawanAddonCommandSchemas.setEnergyUplinkPeriod>
+	export type SetActiveTariffParams = z.infer<typeof IneproLorawanAddonCommandSchemas.setActiveTariff>
+	export type SetCombinationCodeParams = z.infer<typeof IneproLorawanAddonCommandSchemas.setCombinationCode>
+}
+
 /* --------------------------------------- EXPORT ALL SCHEMA GROUPS --------------------------------------- */
 export const DeviceCommandSchemas = {
 	GeneralCommandSchemas,
@@ -2551,4 +2623,5 @@ export const DeviceCommandSchemas = {
 	PirMiniCommandSchemas,
 	HTMiniCommandSchemas,
 	CO2MiniCommandSchemas,
+	IneproLorawanAddonCommandSchemas,
 }

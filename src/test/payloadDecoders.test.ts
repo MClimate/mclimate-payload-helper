@@ -1985,3 +1985,231 @@ describe('MultiSensor payload decoder', () => {
 		})
 	})
 })
+
+describe('IneproLorawanAddon payload decoder', () => {
+	// hex rows copied from the payload specification v3, section 6; spaces are stripped
+	const hex = (...rows: string[]) => rows.join('').replace(/\s/g, '')
+
+	const LIVE_PRO380 = hex(
+		'01 00 01 E8 48 00 00 A4 10 00 00 A0 28 00 00 A4 10',
+		'09 00 09 06 08 FA 00 00 07 22 00 00 06 EF 00 00 07 22',
+		'32 5F 00 00 00 00',
+	)
+	const LIVE_PRO380_DECODED = {
+		totalActivePower: 12500,
+		l1ActivePower: 4200,
+		l2ActivePower: 4100,
+		l3ActivePower: 4200,
+		l1Voltage: 230.4,
+		l2Voltage: 231,
+		l3Voltage: 229.8,
+		l1Current: 18.26,
+		l2Current: 17.75,
+		l3Current: 18.26,
+		gridFrequency: 50,
+		totalPowerFactor: 0.95,
+		meterErrorCode: 0,
+		l1CurrentDirection: 'forward',
+		l2CurrentDirection: 'forward',
+		l3CurrentDirection: 'forward',
+	}
+	const LIVE_NOT_AVAILABLE = hex(
+		'01 80 00 00 00 80 00 00 00 80 00 00 00 80 00 00 00',
+		'FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF',
+		'FF 80 FF FF FF FF',
+	)
+	const LIVE_NOT_AVAILABLE_DECODED = {
+		totalActivePower: null,
+		l1ActivePower: null,
+		l2ActivePower: null,
+		l3ActivePower: null,
+		l1Voltage: null,
+		l2Voltage: null,
+		l3Voltage: null,
+		l1Current: null,
+		l2Current: null,
+		l3Current: null,
+		gridFrequency: null,
+		totalPowerFactor: null,
+		meterErrorCode: null,
+		l1CurrentDirection: null,
+		l2CurrentDirection: null,
+		l3CurrentDirection: null,
+	}
+	const ENERGY = hex('03 6B 09 70 C0 00 01 E2 40 00 00 10 E1', '00 01 38 80 00 00 A9 C0 00 00 51 FB 02')
+	const ENERGY_DECODED = {
+		energyTimestamp: 1795780800, // 2026-11-27 12:00:00 UTC
+		forwardActiveEnergy: 1234.56,
+		reverseActiveEnergy: 43.21,
+		t1ForwardActiveEnergy: 800,
+		t2ForwardActiveEnergy: 434.56,
+		totalReactiveEnergy: 209.87,
+		activeTariff: 2,
+		activeTariffSaved: true,
+	}
+
+	test('live data 0x01, Pro380 three-phase importing 12.5 kW (spec example A)', () => {
+		expect(uplinkPayloadParser(LIVE_PRO380, DeviceType.IneproLorawanAddon)).toStrictEqual(LIVE_PRO380_DECODED)
+	})
+
+	test('live data 0x01, PRO1 single-phase: PRO380-only registers are real zeros, L2/L3 direction N/A (example B)', () => {
+		const payload = hex(
+			'01 00 00 53 FC 00 00 00 00 00 00 00 00 00 00 00 00',
+			'09 37 00 00 00 00 00 00 03 90 00 00 00 00 00 00 00 00',
+			'32 62 00 00 FF FF',
+		)
+		expect(uplinkPayloadParser(payload, DeviceType.IneproLorawanAddon)).toStrictEqual({
+			totalActivePower: 2150,
+			l1ActivePower: 0,
+			l2ActivePower: 0,
+			l3ActivePower: 0,
+			l1Voltage: 235.9,
+			l2Voltage: 0,
+			l3Voltage: 0,
+			l1Current: 9.12,
+			l2Current: 0,
+			l3Current: 0,
+			gridFrequency: 50,
+			totalPowerFactor: 0.98,
+			meterErrorCode: 0,
+			l1CurrentDirection: 'forward',
+			l2CurrentDirection: null,
+			l3CurrentDirection: null,
+		})
+	})
+
+	test('live data 0x01, meter not reachable: every field is null, never 0 (example C)', () => {
+		expect(uplinkPayloadParser(LIVE_NOT_AVAILABLE, DeviceType.IneproLorawanAddon)).toStrictEqual(
+			LIVE_NOT_AVAILABLE_DECODED,
+		)
+	})
+
+	test('live data 0x01: export is negative power, reverse direction, negative power factor, frequency range ends', () => {
+		const payload = hex(
+			'01 FF FE E4 CC 00 00 00 00 00 00 00 00 00 00 00 00',
+			'09 00 FF FE 00 00 00 00 07 22 7F FF FF FF 00 00 00 00',
+			'00 A1 05 01 00 FE',
+		)
+		expect(uplinkPayloadParser(payload, DeviceType.IneproLorawanAddon)).toStrictEqual({
+			totalActivePower: -7250,
+			l1ActivePower: 0,
+			l2ActivePower: 0,
+			l3ActivePower: 0,
+			l1Voltage: 230.4,
+			l2Voltage: 6553.4,
+			l3Voltage: 0,
+			l1Current: 18.26,
+			l2Current: 21474836.47,
+			l3Current: 0,
+			gridFrequency: 45,
+			totalPowerFactor: -0.95,
+			meterErrorCode: 5,
+			l1CurrentDirection: 'reverse',
+			l2CurrentDirection: 'forward',
+			l3CurrentDirection: null,
+		})
+	})
+
+	test('energy data 0x03 with UTC (spec example D)', () => {
+		expect(uplinkPayloadParser(ENERGY, DeviceType.IneproLorawanAddon)).toStrictEqual(ENERGY_DECODED)
+	})
+
+	test('energy data 0x03 before the first UTC sync, energy burst failed', () => {
+		const payload = '03' + '00000000' + 'FF'.repeat(21)
+		expect(uplinkPayloadParser(payload, DeviceType.IneproLorawanAddon)).toStrictEqual({
+			energyTimestamp: null,
+			forwardActiveEnergy: null,
+			reverseActiveEnergy: null,
+			t1ForwardActiveEnergy: null,
+			t2ForwardActiveEnergy: null,
+			totalReactiveEnergy: null,
+			activeTariff: null,
+			activeTariffSaved: null,
+		})
+	})
+
+	test('energy data 0x03: unsaved tariff 0x11 and an unrecognised tariff 0x00', () => {
+		expect(uplinkPayloadParser(ENERGY.slice(0, -2) + '11', DeviceType.IneproLorawanAddon)).toMatchObject({
+			activeTariff: 1,
+			activeTariffSaved: false,
+		})
+		expect(uplinkPayloadParser(ENERGY.slice(0, -2) + '00', DeviceType.IneproLorawanAddon)).toMatchObject({
+			activeTariff: 0,
+			activeTariffSaved: true,
+		})
+	})
+
+	test('first uplink after boot: version, keep-alive period and uplink type, then live data (48 bytes)', () => {
+		expect(uplinkPayloadParser('041110' + '120A' + '1B00' + LIVE_PRO380, DeviceType.IneproLorawanAddon)).toStrictEqual({
+			deviceVersions: { hardware: 11, software: 10 },
+			keepAliveTime: 10,
+			uplinkType: '00',
+			...LIVE_PRO380_DECODED,
+		})
+	})
+
+	test('settings responses before an energy message', () => {
+		expect(
+			uplinkPayloadParser('1978' + '1D0218' + 'A400' + '141E' + ENERGY, DeviceType.IneproLorawanAddon),
+		).toStrictEqual({
+			joinRetryPeriod: 10,
+			watchDogParams: { wdpC: 2, wdpUc: 24 },
+			region: 0,
+			energyUplinkPeriod: 30,
+			...ENERGY_DECODED,
+		})
+	})
+
+	test('disabled keep-alive, confirmed uplinks and disabled watchdog', () => {
+		expect(uplinkPayloadParser('1200' + '1B01' + '1D0000' + ENERGY, DeviceType.IneproLorawanAddon)).toMatchObject({
+			keepAliveTime: 0,
+			uplinkType: '01',
+			watchDogParams: { wdpC: false, wdpUc: false },
+		})
+	})
+
+	test('Modbus read response 0x06: measurement register (Float ABCD) and configuration register', () => {
+		expect(uplinkPayloadParser('0650020243663333' + LIVE_PRO380, DeviceType.IneproLorawanAddon)).toStrictEqual({
+			modbusRegister: { address: 0x5002, addressHex: '5002', count: 2, rawValue: '43663333', value: 230.2 },
+			...LIVE_PRO380_DECODED,
+		})
+		expect(uplinkPayloadParser('0660480100020000' + ENERGY, DeviceType.IneproLorawanAddon)).toMatchObject({
+			modbusRegister: { address: 0x6048, addressHex: '6048', count: 1, rawValue: '0002', value: 2 },
+		})
+	})
+
+	test('Modbus read response 0x06: a NaN register value is null, the raw bytes are kept', () => {
+		expect(uplinkPayloadParser('065012027FC00000' + ENERGY, DeviceType.IneproLorawanAddon)).toMatchObject({
+			modbusRegister: { address: 0x5012, addressHex: '5012', count: 2, rawValue: '7FC00000', value: null },
+		})
+	})
+
+	test('meter fault event 0x07 with the meter unreachable', () => {
+		expect(uplinkPayloadParser('0701' + LIVE_NOT_AVAILABLE, DeviceType.IneproLorawanAddon)).toStrictEqual({
+			meterFaultCode: 1,
+			meterFaultReason: 'timeout',
+			...LIVE_NOT_AVAILABLE_DECODED,
+		})
+	})
+
+	test('FUOTA bytes written 0xA0 keeps the raw address as sent', () => {
+		expect(uplinkPayloadParser('a0000001b8' + ENERGY.toLowerCase(), DeviceType.IneproLorawanAddon)).toStrictEqual({
+			fuota: { fuota_address: 440, fuota_address_raw: '000001b8' },
+			...ENERGY_DECODED,
+		})
+	})
+
+	test('an unknown response code stops the walk, but the trailing data message is still decoded', () => {
+		expect(uplinkPayloadParser('041110' + '2A05' + ENERGY, DeviceType.IneproLorawanAddon)).toStrictEqual({
+			deviceVersions: { hardware: 11, software: 10 },
+			...ENERGY_DECODED,
+		})
+		expect(uplinkPayloadParser('2A05' + LIVE_PRO380, DeviceType.IneproLorawanAddon)).toStrictEqual(LIVE_PRO380_DECODED)
+	})
+
+	test('a cut message is not decoded', () => {
+		expect(uplinkPayloadParser('120A' + '010001E848', DeviceType.IneproLorawanAddon)).toStrictEqual({
+			keepAliveTime: 10,
+		})
+	})
+})

@@ -23,4 +23,5 @@ export enum DeviceType {
 	PirMini = 'pir_mini',
 	HTMini = 'ht_mini',
 	CO2Mini = 'co2_mini',
+	IneproLorawanAddon = 'inepro_lorawan_addon',
 }
